@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cache la Poudre River — Live Flow, Diversions &amp; SNOTEL</title>
+  <link rel="stylesheet" href="vendor/leaflet.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1 class="brand-title">Cache la Poudre River</h1>
+      <span class="brand-sub">Headwaters to Greeley · Live Water Balance &amp; Basin SNOTEL</span>
+    </div>
+
+    <div class="topbar-kpis" id="topbar-kpis" aria-label="Mainstem key gauges">
+      <button type="button" class="kpi-inline" data-station="CLAFTCCO">
+        <span class="kpi-inline-label">Canyon Mouth</span>
+        <span class="kpi-inline-val" id="kpi-canyon">—</span>
+      </button>
+      <button type="button" class="kpi-inline" data-station="USGS-06752260">
+        <span class="kpi-inline-label">Fort Collins</span>
+        <span class="kpi-inline-val" id="kpi-ftc">—</span>
+      </button>
+      <button type="button" class="kpi-inline" data-station="CLARIVCO">
+        <span class="kpi-inline-label">Blw New Cache</span>
+        <span class="kpi-inline-val" id="kpi-newcache">—</span>
+      </button>
+      <button type="button" class="kpi-inline" data-station="CLAGRECO">
+        <span class="kpi-inline-label">Greeley</span>
+        <span class="kpi-inline-val" id="kpi-greeley">—</span>
+      </button>
+    </div>
+
+    <div class="topbar-actions">
+      <nav class="nav-jump" aria-label="Sections">
+        <a href="#section-river" class="is-active">Map &amp; Diagram</a>
+        <a href="#section-snotel">Basin SNOTEL</a>
+      </nav>
+      <span class="status-pill" id="live-status">Loading…</span>
+      <button type="button" class="btn" id="btn-refresh" title="Refresh live telemetry">Refresh</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ============================================================
+         SECTION 1: Live Map, River Schematic Diagram & Hydrograph
+         ============================================================ -->
+    <section class="section" id="section-river">
+      <div class="section-header">
+        <div class="section-title-group">
+          <h2>River Flow, Entrances &amp; Diversions</h2>
+          <p>Click any inflow, diversion canal, or mainstem gauge on the diagram or map to inspect its 24-hour, 7-day, or 30-day hydrograph.</p>
+        </div>
+        <div class="segmented mobile-pane-toggle" id="mobile-pane-toggle" role="tablist">
+          <button type="button" class="is-active" data-pane="diagram">Diagram</button>
+          <button type="button" data-pane="map">Map</button>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <div class="segmented" id="reach-filter" role="group" aria-label="Filter by reach">
+            <button type="button" class="is-active" data-reach="all">All Reaches</button>
+            <button type="button" data-reach="headwaters">Headwaters</button>
+            <button type="button" data-reach="canyon">Canyon &amp; Forks</button>
+            <button type="button" data-reach="fort_collins">Fort Collins</button>
+            <button type="button" data-reach="timnath_windsor">Timnath–Windsor</button>
+            <button type="button" data-reach="greeley">Greeley</button>
+          </div>
+        </div>
+
+        <div class="toolbar-group">
+          <label class="toggle-chip">
+            <input type="checkbox" id="flt-inflows" checked>
+            <span class="swatch swatch-inflow"></span> Inflows
+          </label>
+          <label class="toggle-chip">
+            <input type="checkbox" id="flt-diversions" checked>
+            <span class="swatch swatch-diversion"></span> Diversions
+          </label>
+          <label class="toggle-chip">
+            <input type="checkbox" id="flt-mainstem" checked>
+            <span class="swatch swatch-mainstem"></span> Mainstem
+          </label>
+          <label class="toggle-chip">
+            <input type="checkbox" id="flt-inactive" checked>
+            Show 0 cfs / seasonal
+          </label>
+        </div>
+      </div>
+
+      <div class="river-workspace mobile-show-diagram" id="river-workspace">
+        <!-- Left: Vertical River-Mile Schematic Diagram -->
+        <div class="panel" id="schematic-panel">
+          <div class="panel-head">
+            <span class="panel-head-title">River Schematic · Headwaters (mi 98) → Greeley (mi 0)</span>
+            <span class="panel-head-meta" id="schematic-summary">Inflows left · Diversions right</span>
+          </div>
+          <div class="schematic-scroll" id="schematic-container">
+            <div class="empty-state">Loading live Poudre telemetry…</div>
+          </div>
+        </div>
+
+        <!-- Right: Live Leaflet Map + Click-to-Plot Hydrograph -->
+        <div class="map-column" id="map-column">
+          <div class="panel" id="map-panel">
+            <div class="panel-head">
+              <span class="panel-head-title">Live Watershed Map · HUC8 10190007</span>
+              <div class="toolbar-group">
+                <select id="basemap-select" class="basemap-select" aria-label="Basemap style">
+                  <option value="light" selected>Light Gray</option>
+                  <option value="usgs">USGS Topo</option>
+                  <option value="terrain">Terrain</option>
+                  <option value="satellite">Satellite</option>
+                </select>
+                <button type="button" class="btn" id="btn-fit-basin">Fit Basin</button>
+              </div>
+            </div>
+            <div class="map-container" id="poudre-map"></div>
+            <div class="map-legend-inline">
+              <span class="map-legend-item"><span class="swatch swatch-mainstem"></span>Mainstem Gauge</span>
+              <span class="map-legend-item"><span class="swatch swatch-inflow"></span>Inflow / Import / Return</span>
+              <span class="map-legend-item"><span class="swatch swatch-diversion"></span>Diversion / Canal</span>
+              <span class="map-legend-item"><span class="swatch swatch-snow"></span>SNOTEL Snowpack</span>
+              <span class="map-legend-item">Hollow marker = 0 cfs or seasonal/offline</span>
+            </div>
+          </div>
+
+          <div class="panel hydro-panel" id="hydro-panel">
+            <div class="panel-head">
+              <span class="panel-head-title">Station Hydrograph</span>
+              <div class="segmented" id="series-window" role="group" aria-label="Hydrograph time window">
+                <button type="button" data-window="24h">24h</button>
+                <button type="button" class="is-active" data-window="7d">7d</button>
+                <button type="button" data-window="30d">30d</button>
+              </div>
+            </div>
+            <div class="hydro-body" id="hydro-body">
+              <div class="empty-state">Select any entrance, diversion, or mainstem gauge to view its hydrograph.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <hr class="section-divider">
+
+    <!-- ============================================================
+         SECTION 2: Basin SNOTEL & Snowmelt-Flow Correlation
+         ============================================================ -->
+    <section class="section" id="section-snotel">
+      <div class="section-header">
+        <div class="section-title-group">
+          <h2>Poudre Basin SNOTEL &amp; Snowmelt–Runoff Correlation</h2>
+          <p>Official NRCS SNOTEL sites inside HUC8 10190007 (8,940–10,240 ft) aligned with daily Cache la Poudre discharge at Canyon Mouth and Greeley.</p>
+        </div>
+        <div class="segmented" id="snotel-window" role="group" aria-label="SNOTEL window">
+          <button type="button" data-window="30d">30d</button>
+          <button type="button" data-window="90d">90d</button>
+          <button type="button" class="is-active" data-window="wy">Water Year</button>
+          <button type="button" data-window="prev_wy">Last Water Year</button>
+        </div>
+      </div>
+
+      <div class="snotel-kpis" id="snotel-kpis">
+        <div class="snotel-kpi-card">
+          <div class="stat-label">Basin Mean SWE</div>
+          <div class="stat-value" id="sn-kpi-swe">—</div>
+          <div class="stat-sub" id="sn-kpi-pct">—</div>
+        </div>
+        <div class="snotel-kpi-card">
+          <div class="stat-label">Peak Basin SWE</div>
+          <div class="stat-value" id="sn-kpi-peakswe">—</div>
+          <div class="stat-sub" id="sn-kpi-peakswe-date">—</div>
+        </div>
+        <div class="snotel-kpi-card">
+          <div class="stat-label">Peak Canyon Mouth Flow</div>
+          <div class="stat-value" id="sn-kpi-peakflow">—</div>
+          <div class="stat-sub" id="sn-kpi-peakflow-date">—</div>
+        </div>
+        <div class="snotel-kpi-card">
+          <div class="stat-label">Melt–Runoff Correlation</div>
+          <div class="stat-value" id="sn-kpi-corr">—</div>
+          <div class="stat-sub" id="sn-kpi-corr-note">—</div>
+        </div>
+      </div>
+
+      <div class="snotel-charts-grid">
+        <div class="panel">
+          <div class="panel-head">
+            <span class="panel-head-title">Snow Water Equivalent (SWE) vs 1991–2020 Median</span>
+            <span class="panel-head-meta" id="sn-chart-a-meta">5 HUC8 stations · inches</span>
+          </div>
+          <div class="chart-panel-body">
+            <div class="chart-legend" id="sn-legend-a"></div>
+            <div class="chart-wrap" id="sn-chart-a">
+              <div class="empty-state">Loading SNOTEL data…</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <span class="panel-head-title">Snowmelt Rate (−ΔSWE) vs Poudre Mainstem Discharge</span>
+            <span class="panel-head-meta" id="sn-chart-b-meta">Daily basin melt vs Canyon Mouth &amp; Greeley cfs</span>
+          </div>
+          <div class="chart-panel-body">
+            <div class="chart-legend" id="sn-legend-b">
+              <span class="legend-item"><span class="legend-line" style="background:#9e6b24"></span>Basin Mean SWE (in)</span>
+              <span class="legend-item"><span class="legend-bar" style="background:rgba(158,107,36,0.45)"></span>Daily Melt −ΔSWE (in/d)</span>
+              <span class="legend-item"><span class="legend-line" style="background:#2c5d7c"></span>Canyon Mouth (cfs)</span>
+              <span class="legend-item"><span class="legend-line legend-line-dashed"></span>Greeley (cfs)</span>
+            </div>
+            <div class="chart-wrap" id="sn-chart-b">
+              <div class="empty-state">Loading snowmelt–flow correlation…</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-head-title">Basin SNOTEL Stations (Click a row to locate on map)</span>
+          <span class="panel-head-meta" id="sn-table-meta">NRCS AWDB · Daily provisional</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table" id="snotel-table">
+            <thead>
+              <tr>
+                <th>Station</th>
+                <th class="num">Elevation</th>
+                <th class="num">SWE (in)</th>
+                <th class="num">1991–2020 Med</th>
+                <th class="num">% Median</th>
+                <th class="num">Snow Depth</th>
+                <th class="num">7d ΔSWE</th>
+                <th class="num">WY Precip</th>
+                <th class="num">Avg Temp</th>
+              </tr>
+            </thead>
+            <tbody id="snotel-tbody">
+              <tr><td colspan="9" class="muted">Loading SNOTEL stations…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="caveat-bar" id="snotel-caveat">
+        Official NRCS SNOTEL sites in HUC8 10190007 span 8,940–10,240 ft elevation. Canyon Mouth (CLAFTCCO) flow also reflects high-elevation reservoir storage/releases (Chambers, Long Draw, Halligan, Seaman) and seasonal transbasin imports.
+      </div>
+    </section>
+  </main>
+
+  <footer class="page-footer">
+    <div>
+      Primary sources:
+      <a href="https://dwr.state.co.us/Tools/Stations" target="_blank" rel="noopener">Colorado DWR CDSS</a> ·
+      <a href="https://waterdata.usgs.gov/" target="_blank" rel="noopener">USGS Water Data</a> ·
+      <a href="https://wcc.sc.egov.usda.gov/" target="_blank" rel="noopener">USDA NRCS SNOTEL AWDB</a> ·
+      USGS WBD/NHD. All telemetry is provisional and subject to ice or sensor outages.
+    </div>
+    <div class="mono" id="footer-meta">Cache la Poudre · Water District 3</div>
+  </footer>
+
+  <script src="vendor/leaflet.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
